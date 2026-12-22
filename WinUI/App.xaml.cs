@@ -19,6 +19,7 @@ public partial class App : Application {
 
     public HardwareService Hardware { get; private set; } = null!;
     public TrayController Tray { get; private set; } = null!;
+    public HotkeyService Hotkeys { get; private set; } = null!;
     public MainWindow? Window { get; private set; }
     public DispatcherQueue Dispatcher { get; } = DispatcherQueue.GetForCurrentThread();
     public bool IsExiting { get; private set; }
@@ -44,6 +45,11 @@ public partial class App : Application {
 
         Hardware = new HardwareService();
         Tray = new TrayController(Hardware);
+
+        // Profile shortcuts; the settings are loaded on the hardware thread
+        Hotkeys = new HotkeyService(Hardware.Profiles);
+        Hardware.Profiles.Changed += () => Dispatcher.TryEnqueueSafe(Hotkeys.Sync);
+        Dispatcher.TryEnqueueSafe(Hotkeys.Sync);
 
         // Redirected launches from a second copy (Omen key, autostart, double start)
         AppInstance.GetCurrent().Activated += (_, activation) => {
@@ -154,6 +160,7 @@ public partial class App : Application {
         if(suspendHandle != IntPtr.Zero)
             PowrProf.PowerUnregisterSuspendResumeNotification(suspendHandle);
         Window?.Close();
+        Hotkeys.Dispose();
         Tray.Dispose();
         Hardware.Dispose();
         base.Exit();

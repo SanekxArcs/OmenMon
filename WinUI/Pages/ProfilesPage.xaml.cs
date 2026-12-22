@@ -1,10 +1,14 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using OmenMon.Hardware.Bios;
 using OmenMon.Library;
 using OmenMon.WinUI.Services;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace OmenMon.WinUI.Pages;
 
@@ -403,7 +407,116 @@ public sealed partial class ProfilesPage : Page {
         var stack = new StackPanel { Spacing = 16 };
         stack.Children.Add(header);
         stack.Children.Add(grid);
+        stack.Children.Add(HotkeyRow(p));
         return new Border { Style = (Style) Application.Current.Resources["Card"], Child = stack };
+    }
+
+    // Click the button, then press the keys; Esc or clicking elsewhere cancels
+    private FrameworkElement HotkeyRow(PowerProfile p) {
+        HotkeyService hotkeys = App.Current.Hotkeys;
+        var record = new Button { MinWidth = 160 };
+        var clear = new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 14 }, VerticalAlignment = VerticalAlignment.Stretch };
+        ToolTipService.SetToolTip(clear, "Remove shortcut");
+        var hint = new TextBlock {
+            Style = (Style) Application.Current.Resources["Caption"],
+            VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
+        };
+        Action<Hotkey> assign = null!;
+        bool recording = false;
+
+        void Show(string? message = null) {
+            record.Content = p.Hotkey?.ToString() ?? "Set shortcut";
+            clear.Visibility = p.Hotkey != null ? Visibility.Visible : Visibility.Collapsed;
+            hint.Text = message ?? (p.Hotkey != null && hotkeys.IsFailed(p.Id)
+                ? "Not working: Windows or another app already uses this shortcut."
+                : "Switches to this profile from anywhere, even in a game.");
+        }
+
+        void Stop(string? message = null) {
+            if(!recording)
+                return;
+            recording = false;
+            if(hotkeys.Recorder == assign)
+                hotkeys.Recorder = null;
+            Show(message);
+        }
+
+        assign = hotkey => {
+            if(!hotkey.IsAllowed) {
+                hint.Text = "Add Ctrl, Alt or Win, or use a function key.";
+                return;
+            }
+            if(Settings.Profiles.FirstOrDefault(o => o != p && o.Hotkey == hotkey) is { } other) {
+                Stop($"{hotkey} is already used by {other.Name}.");
+                return;
+            }
+            Hotkey? old = p.Hotkey;
+            p.Hotkey = hotkey;
+            hotkeys.Sync();
+            if(hotkeys.IsFailed(p.Id)) {
+                p.Hotkey = old;
+                hotkeys.Sync();
+                Stop($"{hotkey} is already used by Windows or another app.");
+                return;
+            }
+            Profiles.Save();
+            Stop();
+        };
+
+        record.Click += (_, _) => {
+            recording = true;
+            hotkeys.Recorder = assign;
+            record.Content = "Press keys…";
+            hint.Text = "Press the shortcut, or Esc to cancel.";
+        };
+        record.PreviewKeyDown += (_, e) => {
+            if(!recording)
+                return;
+            e.Handled = true;
+            HotkeyModifiers modifiers = PressedModifiers();
+            if(e.Key == VirtualKey.Escape && modifiers == HotkeyModifiers.None)
+                Stop();
+            else if(e.Key is VirtualKey.Control or VirtualKey.Menu or VirtualKey.Shift
+                or VirtualKey.LeftWindows or VirtualKey.RightWindows
+                or (>= VirtualKey.LeftShift and <= VirtualKey.RightMenu))
+                record.Content = Hotkey.Prefix(modifiers) + "…";
+            else
+                assign(new Hotkey(modifiers, e.Key));
+        };
+        record.LostFocus += (_, _) => Stop();
+        record.Unloaded += (_, _) => Stop();
+        clear.Click += (_, _) => {
+            p.Hotkey = null;
+            Profiles.Save();
+            Show();
+        };
+        Show();
+
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(clear, 1);
+        Grid.SetColumn(hint, 2);
+        row.Children.Add(record);
+        row.Children.Add(clear);
+        row.Children.Add(hint);
+
+        var stack = new StackPanel { Spacing = 8 };
+        stack.Children.Add(new TextBlock { Text = "Keyboard shortcut" });
+        stack.Children.Add(row);
+        return stack;
+    }
+
+    private static HotkeyModifiers PressedModifiers() {
+        static bool Down(VirtualKey key) =>
+            InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+        HotkeyModifiers modifiers = HotkeyModifiers.None;
+        if(Down(VirtualKey.Control)) modifiers |= HotkeyModifiers.Ctrl;
+        if(Down(VirtualKey.Menu)) modifiers |= HotkeyModifiers.Alt;
+        if(Down(VirtualKey.Shift)) modifiers |= HotkeyModifiers.Shift;
+        if(Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows)) modifiers |= HotkeyModifiers.Win;
+        return modifiers;
     }
 
     private void OnAddProfile(object sender, RoutedEventArgs e) {

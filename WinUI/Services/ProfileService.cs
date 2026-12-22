@@ -27,6 +27,7 @@ public sealed class PowerProfile {
     public ProfileRefresh Refresh { get; set; } = ProfileRefresh.Leave;
     public ProfileCpu Cpu { get; set; } = ProfileCpu.Leave;
     public int CpuMaxPercent { get; set; } = 30;   // Max processor state for ProfileCpu.Lowest
+    public Hotkey? Hotkey { get; set; }          // System-wide shortcut that switches to this profile
 }
 
 // "On these days, between these times, use this profile"
