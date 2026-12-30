@@ -14,6 +14,8 @@
 
             <InfoBar x:Name="UnsupportedBar" Severity="Warning" IsClosable="False" IsOpen="False"
                      Title="Not supported" Message="This keyboard has no adjustable backlight colours." />
+            <InfoBar x:Name="OverrideBar" Severity="Informational" IsClosable="False" IsOpen="False"
+                     Title="Another app is setting the colour" Message="Below are your own colours. They come back when that app disconnects." />
 
             <Border Style="{StaticResource Card}">
                 <Grid ColumnSpacing="24">

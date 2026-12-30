@@ -334,8 +334,46 @@ public sealed class HardwareService : IDisposable {
         }
     }
 
-    // Puts back the last color the user applied, if any
+    // Color set by another application for as long as it stays connected
+    // (see KeyboardPipeServer); never saved to the settings
+    private BiosData.ColorTable? kbdColorOverride;
+    private BiosData.ColorTable kbdColorBefore;
+
+    public bool KbdColorOverridden => kbdColorOverride != null;
+
+    // The color the user chose, even while another one is shown (hardware thread only)
+    public BiosData.ColorTable GetKbdUserColor() =>
+        !string.IsNullOrEmpty(Config.KbdColorLast) ? new BiosData.ColorTable(Config.KbdColorLast)
+        : kbdColorOverride != null ? kbdColorBefore
+        : Platform.System.GetKbdColor();
+
+    // Shows one color (RRGGBB) in all zones, or ends that with null (hardware thread only)
+    public void SetKbdColorOverride(string? color) {
+        if(color == null) {
+            if(kbdColorOverride == null)
+                return;
+            BiosData.ColorTable user = GetKbdUserColor();
+            kbdColorOverride = null;
+            Platform.System.SetKbdColor(user);
+            return;
+        }
+        if(!Platform.System.GetKbdColorSupport())
+            return;
+        if(kbdColorOverride == null)
+            kbdColorBefore = Platform.System.GetKbdColor();
+        var table = new BiosData.ColorTable(string.Join(":", color, color, color, color));
+        kbdColorOverride = table;
+        Platform.System.SetKbdColor(table);
+    }
+
+    // Puts back the last color applied, if any
     private void RestoreKbdColor() {
+        if(kbdColorOverride is { } table) {
+            try {
+                Platform.System.SetKbdColor(table);
+            } catch { }
+            return;
+        }
         if(string.IsNullOrEmpty(Config.KbdColorLast))
             return;
         try {
@@ -379,6 +417,7 @@ public sealed class HardwareService : IDisposable {
         var done = new ManualResetEventSlim();
         Post(() => {
             try {
+                SetKbdColorOverride(null);
                 Profiles.Restore();
                 if(Program?.IsEnabled == true)
                     Program.Terminate();

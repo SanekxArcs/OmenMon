@@ -26,13 +26,14 @@ public sealed partial class KeyboardPage : Page {
             bool b = hw.Platform.System.GetKbdBacklightSupport();
             bool c = hw.Platform.System.GetKbdColorSupport();
             return (b, c, b && hw.Platform.System.GetKbdBacklight() == BiosData.Backlight.On,
-                c ? hw.Platform.System.GetKbdColor() : new BiosData.ColorTable());
+                c ? hw.GetKbdUserColor() : new BiosData.ColorTable());
         });
 
         loading = true;
         BacklightSwitch.IsEnabled = backlightSupported;
         BacklightSwitch.IsOn = on;
         UnsupportedBar.IsOpen = !colorSupported;
+        OverrideBar.IsOpen = hw.KbdColorOverridden;
         KeyboardArt.IsHitTestVisible = colorSupported;
         for(int i = 0; i < 4 && i < table.Zone.Length; i++)
             colors[i] = Color.FromArgb(255, table.Zone[i].Red, table.Zone[i].Green, table.Zone[i].Blue);

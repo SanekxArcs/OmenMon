@@ -20,6 +20,7 @@ public partial class App : Application {
     public HardwareService Hardware { get; private set; } = null!;
     public TrayController Tray { get; private set; } = null!;
     public HotkeyService Hotkeys { get; private set; } = null!;
+    private KeyboardPipeServer keyboardPipe = null!;
     public MainWindow? Window { get; private set; }
     public DispatcherQueue Dispatcher { get; } = DispatcherQueue.GetForCurrentThread();
     public bool IsExiting { get; private set; }
@@ -50,6 +51,12 @@ public partial class App : Application {
         Hotkeys = new HotkeyService(Hardware.Profiles);
         Hardware.Profiles.Changed += () => Dispatcher.TryEnqueueSafe(Hotkeys.Sync);
         Dispatcher.TryEnqueueSafe(Hotkeys.Sync);
+
+        // Temporary keyboard colours from other applications
+        keyboardPipe = new KeyboardPipeServer(
+            () => Hardware.InvokeAsync(() => Hardware.Platform.System.GetKbdColorSupport()),
+            color => Hardware.InvokeAsync(() => Hardware.SetKbdColorOverride(color)),
+            e => CrashLog.Write("Keyboard pipe", e));
 
         // Redirected launches from a second copy (Omen key, autostart, double start)
         AppInstance.GetCurrent().Activated += (_, activation) => {
@@ -161,6 +168,7 @@ public partial class App : Application {
             PowrProf.PowerUnregisterSuspendResumeNotification(suspendHandle);
         Window?.Close();
         Hotkeys.Dispose();
+        keyboardPipe.Dispose();
         Tray.Dispose();
         Hardware.Dispose();
         base.Exit();
